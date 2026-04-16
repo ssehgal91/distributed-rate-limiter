@@ -1,0 +1,55 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: distributed-rate-limiter
+
+  data:
+    redis:
+      cluster:
+        nodes:
+          - redis-node-1:7001
+          - redis-node-2:7002
+          - redis-node-3:7003
+        max-redirects: 3
+      timeout: 2000ms
+      lettuce:
+        cluster:
+          refresh:
+            adaptive: true
+            period: 10s
+
+jwt:
+  secret: "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970"
+  expiration-ms: 86400000
+
+rate-limiter:
+  default-limit: 100
+  default-window-seconds: 60
+  tiers:
+    free:
+      limit: 20
+      window-seconds: 60
+    standard:
+      limit: 100
+      window-seconds: 60
+    premium:
+      limit: 500
+      window-seconds: 60
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  level:
+    io.ratelimiter: DEBUG

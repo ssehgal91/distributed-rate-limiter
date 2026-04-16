@@ -1,0 +1,99 @@
+version: "3.9"
+
+services:
+
+  # ── Application ──────────────────────────────────────────────────────────────
+  rate-limiter-app:
+    build: .
+    container_name: rate-limiter-app
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATA_REDIS_CLUSTER_NODES: redis-node-1:7001,redis-node-2:7002,redis-node-3:7003
+    depends_on:
+      - redis-node-1
+      - redis-node-2
+      - redis-node-3
+    networks:
+      - rate-limiter-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis Cluster (3 nodes) ───────────────────────────────────────────────────
+  redis-node-1:
+    image: redis:7.2-alpine
+    container_name: redis-node-1
+    command: redis-server /usr/local/etc/redis/redis.conf
+    volumes:
+      - ./redis/redis-node-1.conf:/usr/local/etc/redis/redis.conf
+    ports:
+      - "7001:7001"
+    networks:
+      rate-limiter-net:
+        aliases: [redis-node-1]
+
+  redis-node-2:
+    image: redis:7.2-alpine
+    container_name: redis-node-2
+    command: redis-server /usr/local/etc/redis/redis.conf
+    volumes:
+      - ./redis/redis-node-2.conf:/usr/local/etc/redis/redis.conf
+    ports:
+      - "7002:7002"
+    networks:
+      rate-limiter-net:
+        aliases: [redis-node-2]
+
+  redis-node-3:
+    image: redis:7.2-alpine
+    container_name: redis-node-3
+    command: redis-server /usr/local/etc/redis/redis.conf
+    volumes:
+      - ./redis/redis-node-3.conf:/usr/local/etc/redis/redis.conf
+    ports:
+      - "7003:7003"
+    networks:
+      rate-limiter-net:
+        aliases: [redis-node-3]
+
+  # ── Prometheus ────────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.50.1
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=7d'
+    networks:
+      - rate-limiter-net
+
+  # ── Grafana ───────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.2.4
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./prometheus/grafana-datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml
+    depends_on:
+      - prometheus
+    networks:
+      - rate-limiter-net
+
+networks:
+  rate-limiter-net:
+    driver: bridge
+
+volumes:
+  grafana-data:
